@@ -1,0 +1,125 @@
+
+/* =================================
+   RAMS COLOR VARIABLES
+================================= */
+:root {
+    --rams-primary: #142B4A;
+    --rams-secondary: #8FAFD0;
+    --rams-background: #F5F7FB;
+    --rams-surface: #FFFFFF;
+
+    --rams-text-primary: #17263C;
+    --rams-text-inverted: #FFFFFF;
+    --rams-text-secondary: #64748B;
+
+    --rams-success: #27845D;
+    --rams-warning: #D69A3A;
+    --rams-error: #C65B65;
+
+    --rams-button: #244A73;
+    --rams-border: #DCE4EE;
+}
+
+/* =================================
+   GLOBAL STYLE
+================================= */
+
+body {
+    background-color: var(--rams-background);
+    color: var(--rams-text-primary);
+    font-family: Arial, sans-serif;
+}
+
+/* =================================
+   SIDEBAR
+================================= */
+
+.rams-sidebar {
+    background-color: var(--rams-primary);
+    color: var(--rams-text-inverted);
+    min-height: 100vh;
+}
+
+.rams-sidebar .nav-link {
+    color: var(--rams-secondary);
+    padding: 12px 15px;
+    border-radius: 8px;
+    margin-bottom: 5px;
+}
+
+.rams-sidebar .nav-link:hover,
+.rams-sidebar .nav-link.active {
+    color: var(--rams-text-inverted);
+    background-color: var(--rams-button);
+}
+
+/* =================================
+   MAIN CONTENT
+================================= */
+
+.rams-content {
+    min-height: 100vh;
+    padding: 25px;
+}
+
+.rams-page-title {
+    color: var(--rams-primary);
+    font-weight: 700;
+    margin-bottom: 20px;
+}
+
+/* =================================
+   CARD
+================================= */
+
+.rams-card {
+    background-color: var(--rams-surface);
+    border: 1px solid var(--rams-border);
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(20, 43, 74, 0.05);
+}
+
+/* =================================
+   BUTTON
+================================= */
+
+.btn-primary {
+    --bs-btn-bg: var(--rams-button);
+    --bs-btn-border-color: var(--rams-button);
+    --bs-btn-hover-bg: var(--rams-primary);
+    --bs-btn-hover-border-color: var(--rams-primary);
+    --bs-btn-active-bg: var(--rams-primary);
+}
+
+/* =================================
+   FORM
+================================= */
+
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--rams-secondary);
+    box-shadow: 0 0 0 0.2rem rgba(143, 175, 208, 0.25);
+}
+
+/* =================================
+   TABLE
+================================= */
+
+.table thead th {
+    color: var(--rams-primary);
+    font-weight: 600;
+}
+
+/* =================================
+   RESPONSIVE
+================================= */
+
+@media (max-width: 768px) {
+    .rams-sidebar {
+        min-height: auto;
+    }
+
+    .rams-content {
+        padding: 15px;
+    }
+}
