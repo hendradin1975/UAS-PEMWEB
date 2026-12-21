@@ -111,6 +111,23 @@ body {
 }
 
 /* =================================
+   STATUS PENGAJUAN (badge)
+================================= */
+
+.rams-status {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--rams-text-inverted);
+}
+
+.rams-status-terkirim { background-color: var(--rams-warning); }
+.rams-status-tolak    { background-color: var(--rams-error); }
+.rams-status-terbit   { background-color: var(--rams-success); }
+
+/* =================================
    RESPONSIVE
 ================================= */
 
