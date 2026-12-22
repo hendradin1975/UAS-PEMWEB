@@ -2,213 +2,76 @@
 require_once __DIR__ . '/../pemeriksaan/cek_media.php';
 
 $judulHalaman = 'Laporan Prestasi';
-$statusDiizinkan = ['semua', 'terkirim', 'tolak', 'terbit'];
-$kategoriDiizinkan = ['akademik', 'nonakademik'];
-$tingkatDiizinkan = ['institusi', 'kabupaten_kota', 'provinsi', 'nasional', 'internasional'];
-$pesanFilter = [];
-
-$bacaTanggal = static function (string $namaParameter, string $label, array &$pesanFilter): string {
-    if (!isset($_GET[$namaParameter]) || $_GET[$namaParameter] === '') {
-        return '';
-    }
-
-    $nilai = $_GET[$namaParameter];
-    if (!is_string($nilai) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $nilai) !== 1) {
-        $pesanFilter[] = $label . ' tidak valid.';
-        return '';
-    }
-
-    $tanggal = DateTime::createFromFormat('!Y-m-d', $nilai);
-    $kesalahanTanggal = DateTime::getLastErrors();
-    $adaKesalahanTanggal = $kesalahanTanggal !== false
-        && ($kesalahanTanggal['warning_count'] > 0 || $kesalahanTanggal['error_count'] > 0);
-    if (
-        $tanggal === false
-        || $adaKesalahanTanggal
-        || $tanggal->format('Y-m-d') !== $nilai
-    ) {
-        $pesanFilter[] = $label . ' tidak valid.';
-        return '';
-    }
-
-    return $nilai;
-};
-
-$tanggalMulai = $bacaTanggal('tanggal_mulai', 'Tanggal mulai', $pesanFilter);
-$tanggalAkhir = $bacaTanggal('tanggal_akhir', 'Tanggal akhir', $pesanFilter);
-if ($tanggalMulai !== '' && $tanggalAkhir !== '' && $tanggalMulai > $tanggalAkhir) {
-    $pesanFilter[] = 'Tanggal mulai tidak boleh melewati tanggal akhir.';
-    $tanggalMulai = '';
-    $tanggalAkhir = '';
-}
-
-$statusFilter = 'semua';
-if (isset($_GET['status'])) {
-    if (is_string($_GET['status']) && in_array($_GET['status'], $statusDiizinkan, true)) {
-        $statusFilter = $_GET['status'];
-    } else {
-        $pesanFilter[] = 'Filter status tidak valid.';
-    }
-}
-
-$kategoriFilter = 'semua';
-if (isset($_GET['kategori'])) {
-    if (is_string($_GET['kategori']) && in_array($_GET['kategori'], array_merge(['semua'], $kategoriDiizinkan), true)) {
-        $kategoriFilter = $_GET['kategori'];
-    } else {
-        $pesanFilter[] = 'Filter kategori tidak valid.';
-    }
-}
-
-$tingkatFilter = 'semua';
-if (isset($_GET['tingkat'])) {
-    if (is_string($_GET['tingkat']) && in_array($_GET['tingkat'], array_merge(['semua'], $tingkatDiizinkan), true)) {
-        $tingkatFilter = $_GET['tingkat'];
-    } else {
-        $pesanFilter[] = 'Filter tingkat tidak valid.';
-    }
-}
-
-$ikatParameter = static function (mysqli_stmt $statement, string $jenis, array &$nilai): void {
-    if ($jenis === '') {
-        return;
-    }
-
-    $argumen = [$jenis];
-    foreach ($nilai as $indeks => &$item) {
-        $argumen[] = &$nilai[$indeks];
-    }
-    unset($item);
-    call_user_func_array([$statement, 'bind_param'], $argumen);
-};
-
-$daftarPengajuan = [];
-$jumlahStatus = ['terkirim' => 0, 'tolak' => 0, 'terbit' => 0];
-$pesanKesalahan = '';
-$dataSiap = false;
-$kondisi = [];
-$parameter = [];
-$jenisParameter = '';
-
-if ($tanggalMulai !== '') {
-    $kondisi[] = 'p.dibuat_pada >= ?';
-    $parameter[] = $tanggalMulai . ' 00:00:00';
-    $jenisParameter .= 's';
-}
-if ($tanggalAkhir !== '') {
-    $tanggalAkhirObjek = new DateTimeImmutable($tanggalAkhir);
-    $tanggalBerikutnya = $tanggalAkhirObjek->modify('+1 day')->format('Y-m-d');
-    $kondisi[] = 'p.dibuat_pada < ?';
-    $parameter[] = $tanggalBerikutnya . ' 00:00:00';
-    $jenisParameter .= 's';
-}
-if ($statusFilter !== 'semua') {
-    $kondisi[] = 'p.status = ?';
-    $parameter[] = $statusFilter;
-    $jenisParameter .= 's';
-}
-if ($kategoriFilter !== 'semua') {
-    $kondisi[] = 'p.kategori = ?';
-    $parameter[] = $kategoriFilter;
-    $jenisParameter .= 's';
-}
-if ($tingkatFilter !== 'semua') {
-    $kondisi[] = 'p.tingkat_kegiatan = ?';
-    $parameter[] = $tingkatFilter;
-    $jenisParameter .= 's';
-}
-$klausaWhere = $kondisi ? ' WHERE ' . implode(' AND ', $kondisi) : '';
-
-try {
-    require_once __DIR__ . '/../konfigurasi/basis_data.php';
-    $pernyataan = $koneksi->prepare(
-        'SELECT p.id_pengajuan, p.dibuat_pada, u.nama_lengkap, u.nomor_identitas,
-            p.judul, p.kategori, p.subkategori, p.tingkat_kegiatan, p.status
-        FROM pengajuan AS p
-        INNER JOIN pengguna AS u ON u.id_pengguna = p.id_pengguna' .
-        $klausaWhere .
-        ' ORDER BY p.dibuat_pada DESC, p.id_pengajuan DESC'
-    );
-    $parameterEksekusi = $parameter;
-    $ikatParameter($pernyataan, $jenisParameter, $parameterEksekusi);
-    $pernyataan->execute();
-    $pernyataan->bind_result(
-        $idPengajuan,
-        $dibuatPada,
-        $namaMahasiswa,
-        $nomorIdentitas,
-        $judulPrestasi,
-        $kategori,
-        $subkategori,
-        $tingkatKegiatan,
-        $statusPengajuan
-    );
-
-    while ($pernyataan->fetch()) {
-        $daftarPengajuan[] = [
-            'id_pengajuan' => $idPengajuan,
-            'dibuat_pada' => $dibuatPada,
-            'nama_lengkap' => $namaMahasiswa,
-            'nomor_identitas' => $nomorIdentitas,
-            'judul' => $judulPrestasi,
-            'kategori' => $kategori,
-            'subkategori' => $subkategori,
-            'tingkat_kegiatan' => $tingkatKegiatan,
-            'status' => $statusPengajuan,
-        ];
-        if (isset($jumlahStatus[$statusPengajuan])) {
-            $jumlahStatus[$statusPengajuan]++;
-        }
-    }
-    $pernyataan->close();
-    $dataSiap = true;
-} catch (mysqli_sql_exception $exception) {
-    error_log('Gagal memuat laporan prestasi RAMS: ' . $exception->getMessage());
-    $pesanKesalahan = 'Laporan belum dapat dimuat. Pastikan database RAMS sudah tersedia dan coba lagi.';
-}
-
-$escape = static function ($nilai): string {
-    return htmlspecialchars((string) $nilai, ENT_QUOTES, 'UTF-8');
-};
+$daftarTingkat = ['institusi', 'kabupaten_kota', 'provinsi', 'nasional', 'internasional'];
 $labelStatus = [
     'terkirim' => ['nama' => 'Terkirim', 'kelas' => 'rams-badge-terkirim'],
     'tolak' => ['nama' => 'Ditolak', 'kelas' => 'rams-badge-tolak'],
     'terbit' => ['nama' => 'Terbit', 'kelas' => 'rams-badge-terbit'],
 ];
-$formatLabel = static function (string $nilai): string {
-    return ucwords(str_replace('_', ' ', $nilai));
-};
 
+// Isian dari formulir filter
+$tanggalMulai = $_GET['tanggal_mulai'] ?? '';
+$tanggalAkhir = $_GET['tanggal_akhir'] ?? '';
+$statusFilter = $_GET['status'] ?? '';
+$kategoriFilter = $_GET['kategori'] ?? '';
+$tingkatFilter = $_GET['tingkat'] ?? '';
+
+$dataSiap = false;
+$pesanKesalahan = '';
+$jumlahStatus = ['terkirim' => 0, 'tolak' => 0, 'terbit' => 0];
+$rekap = ['Per Kategori' => [], 'Per Tingkat' => [], 'Per Bulan' => []];
+
+try {
+    require_once __DIR__ . '/../konfigurasi/basis_data.php';
+
+    // Ambil pengajuan sesuai filter. Filter yang kosong ('') dilewati.
+    $stmt = $koneksi->prepare(
+        "SELECT p.*, u.nama_lengkap, u.nomor_identitas
+         FROM pengajuan AS p
+         INNER JOIN pengguna AS u ON u.id_pengguna = p.id_pengguna
+         WHERE DATE(p.dibuat_pada) BETWEEN ? AND ?
+           AND (? = '' OR p.status = ?)
+           AND (? = '' OR p.kategori = ?)
+           AND (? = '' OR p.tingkat_kegiatan = ?)
+         ORDER BY p.dibuat_pada DESC, p.id_pengajuan DESC"
+    );
+    $dari = $tanggalMulai ?: '1000-01-01';
+    $sampai = $tanggalAkhir ?: '9999-12-31';
+    $stmt->bind_param('ssssssss', $dari, $sampai, $statusFilter, $statusFilter,
+        $kategoriFilter, $kategoriFilter, $tingkatFilter, $tingkatFilter);
+    $stmt->execute();
+    $daftarPengajuan = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+
+    // Hitung rekap per status, kategori, tingkat, dan bulan
+    foreach ($daftarPengajuan as $p) {
+        $jumlahStatus[$p['status']]++;
+        $bulan = date('m/Y', strtotime($p['dibuat_pada']));
+        $rekap['Per Kategori'][$p['kategori']] = ($rekap['Per Kategori'][$p['kategori']] ?? 0) + 1;
+        $rekap['Per Tingkat'][$p['tingkat_kegiatan']] = ($rekap['Per Tingkat'][$p['tingkat_kegiatan']] ?? 0) + 1;
+        $rekap['Per Bulan'][$bulan] = ($rekap['Per Bulan'][$bulan] ?? 0) + 1;
+    }
+    $dataSiap = true;
+} catch (mysqli_sql_exception $exception) {
+    error_log('Gagal memuat laporan: ' . $exception->getMessage());
+    $pesanKesalahan = 'Laporan belum dapat dimuat. Periksa filter dan database RAMS, lalu coba lagi.';
+}
+
+// Tulisan periode dan filter untuk judul laporan
 $periode = 'Semua tanggal';
-if ($tanggalMulai !== '' && $tanggalAkhir !== '') {
-    $periode = date('d/m/Y', strtotime($tanggalMulai)) . ' - ' . date('d/m/Y', strtotime($tanggalAkhir));
-} elseif ($tanggalMulai !== '') {
-    $periode = 'Mulai ' . date('d/m/Y', strtotime($tanggalMulai));
-} elseif ($tanggalAkhir !== '') {
-    $periode = 'Sampai ' . date('d/m/Y', strtotime($tanggalAkhir));
+if ($tanggalMulai !== '' || $tanggalAkhir !== '') {
+    $awal = $tanggalMulai !== '' ? date('d/m/Y', strtotime($tanggalMulai)) : 'awal';
+    $akhir = $tanggalAkhir !== '' ? date('d/m/Y', strtotime($tanggalAkhir)) : 'sekarang';
+    $periode = $awal . ' - ' . $akhir;
 }
-$filterAktif = [];
-if ($statusFilter !== 'semua') {
-    $filterAktif[] = 'Status: ' . ($labelStatus[$statusFilter]['nama'] ?? $statusFilter);
-}
-if ($kategoriFilter !== 'semua') {
-    $filterAktif[] = 'Kategori: ' . $formatLabel($kategoriFilter);
-}
-if ($tingkatFilter !== 'semua') {
-    $filterAktif[] = 'Tingkat: ' . $formatLabel($tingkatFilter);
-}
-$ringkasanFilter = $filterAktif ? implode(' | ', $filterAktif) : 'Semua status, kategori, dan tingkat';
+$ringkasanFilter = 'Status: ' . ($labelStatus[$statusFilter]['nama'] ?? 'Semua')
+    . ' | Kategori: ' . ucwords($kategoriFilter ?: 'Semua')
+    . ' | Tingkat: ' . ucwords(str_replace('_', ' ', $tingkatFilter ?: 'Semua'));
 $tanggalCetak = date('d/m/Y H:i');
 
+// Pesan dari proses sebelumnya, ditampilkan satu kali saja
 $pesanSukses = $_SESSION['pesan_sukses'] ?? '';
 $pesanGagal = $_SESSION['pesan_gagal'] ?? '';
 unset($_SESSION['pesan_sukses'], $_SESSION['pesan_gagal']);
-if (!is_string($pesanSukses)) {
-    $pesanSukses = '';
-}
-if (!is_string($pesanGagal)) {
-    $pesanGagal = '';
-}
 
 require_once __DIR__ . '/../komponen/kepala.php';
 require_once __DIR__ . '/../komponen/navigasi.php';
@@ -218,16 +81,16 @@ require_once __DIR__ . '/../komponen/navigasi.php';
         <header class="rams-print-header mb-4">
             <h1 class="h3 mb-1">RAMS - Laporan Prestasi</h1>
             <p class="mb-1">Program Studi Sistem Informasi</p>
-            <p class="mb-1">Periode: <?= $escape($periode) ?></p>
-            <p class="mb-0">Dicetak pada: <?= $escape($tanggalCetak) ?> | <?= $escape($ringkasanFilter) ?></p>
+            <p class="mb-1">Periode: <?= htmlspecialchars($periode) ?></p>
+            <p class="mb-0">Dicetak pada: <?= htmlspecialchars($tanggalCetak) ?> | <?= htmlspecialchars($ringkasanFilter) ?></p>
         </header>
 
         <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4 rams-report-actions">
             <div>
                 <h1 class="h3 rams-page-title mb-1">Laporan Prestasi</h1>
                 <p class="text-secondary mb-0">
-                    Periode: <strong><?= $escape($periode) ?></strong>
-                    <span class="d-block small"><?= $escape($ringkasanFilter) ?></span>
+                    Periode: <strong><?= htmlspecialchars($periode) ?></strong>
+                    <span class="d-block small"><?= htmlspecialchars($ringkasanFilter) ?></span>
                 </p>
             </div>
             <button class="btn btn-primary" type="button" onclick="window.print()">
@@ -237,41 +100,38 @@ require_once __DIR__ . '/../komponen/navigasi.php';
 
         <?php if ($pesanSukses !== ''): ?>
             <div class="alert alert-success alert-dismissible fade show rams-report-actions" role="alert">
-                <?= $escape($pesanSukses) ?>
+                <?= htmlspecialchars($pesanSukses) ?>
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
             </div>
         <?php endif; ?>
         <?php if ($pesanGagal !== ''): ?>
             <div class="alert alert-danger alert-dismissible fade show rams-report-actions" role="alert" data-autoclose="false">
-                <?= $escape($pesanGagal) ?>
+                <?= htmlspecialchars($pesanGagal) ?>
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
             </div>
         <?php endif; ?>
         <?php if ($pesanKesalahan !== ''): ?>
-            <div class="alert alert-danger" role="alert" data-autoclose="false"><?= $escape($pesanKesalahan) ?></div>
+            <div class="alert alert-danger" role="alert" data-autoclose="false"><?= htmlspecialchars($pesanKesalahan) ?></div>
         <?php endif; ?>
-        <?php foreach ($pesanFilter as $pesan): ?>
-            <div class="alert alert-warning rams-report-actions" role="alert"><?= $escape($pesan) ?></div>
-        <?php endforeach; ?>
 
         <section class="card mb-4 rams-report-filter rams-report-actions" aria-labelledby="judulFilterLaporan">
             <div class="card-body">
                 <h2 id="judulFilterLaporan" class="h5 mb-3">Filter Laporan</h2>
-                <form method="get" action="<?= $escape($jalurAkar . '/media/laporan.php') ?>" class="row g-3 align-items-end">
+                <form method="get" action="laporan.php" class="row g-3 align-items-end">
                     <div class="col-12 col-sm-6 col-lg-2">
                         <label for="tanggalMulai" class="form-label">Tanggal mulai</label>
                         <input class="form-control" id="tanggalMulai" name="tanggal_mulai" type="date"
-                            value="<?= $escape($tanggalMulai) ?>">
+                            value="<?= htmlspecialchars($tanggalMulai) ?>">
                     </div>
                     <div class="col-12 col-sm-6 col-lg-2">
                         <label for="tanggalAkhir" class="form-label">Tanggal akhir</label>
                         <input class="form-control" id="tanggalAkhir" name="tanggal_akhir" type="date"
-                            value="<?= $escape($tanggalAkhir) ?>">
+                            value="<?= htmlspecialchars($tanggalAkhir) ?>">
                     </div>
                     <div class="col-12 col-sm-6 col-lg-2">
                         <label for="statusLaporan" class="form-label">Status</label>
                         <select class="form-select" id="statusLaporan" name="status">
-                            <option value="semua" <?= $statusFilter === 'semua' ? 'selected' : '' ?>>Semua</option>
+                            <option value="" <?= $statusFilter === '' ? 'selected' : '' ?>>Semua</option>
                             <option value="terkirim" <?= $statusFilter === 'terkirim' ? 'selected' : '' ?>>Terkirim</option>
                             <option value="tolak" <?= $statusFilter === 'tolak' ? 'selected' : '' ?>>Ditolak</option>
                             <option value="terbit" <?= $statusFilter === 'terbit' ? 'selected' : '' ?>>Terbit</option>
@@ -280,7 +140,7 @@ require_once __DIR__ . '/../komponen/navigasi.php';
                     <div class="col-12 col-sm-6 col-lg-2">
                         <label for="kategoriLaporan" class="form-label">Kategori</label>
                         <select class="form-select" id="kategoriLaporan" name="kategori">
-                            <option value="semua" <?= $kategoriFilter === 'semua' ? 'selected' : '' ?>>Semua</option>
+                            <option value="" <?= $kategoriFilter === '' ? 'selected' : '' ?>>Semua</option>
                             <option value="akademik" <?= $kategoriFilter === 'akademik' ? 'selected' : '' ?>>Akademik</option>
                             <option value="nonakademik" <?= $kategoriFilter === 'nonakademik' ? 'selected' : '' ?>>Nonakademik</option>
                         </select>
@@ -288,17 +148,17 @@ require_once __DIR__ . '/../komponen/navigasi.php';
                     <div class="col-12 col-sm-6 col-lg-2">
                         <label for="tingkatLaporan" class="form-label">Tingkat</label>
                         <select class="form-select" id="tingkatLaporan" name="tingkat">
-                            <option value="semua" <?= $tingkatFilter === 'semua' ? 'selected' : '' ?>>Semua</option>
-                            <?php foreach ($tingkatDiizinkan as $tingkat): ?>
-                                <option value="<?= $escape($tingkat) ?>" <?= $tingkatFilter === $tingkat ? 'selected' : '' ?>>
-                                    <?= $escape($formatLabel($tingkat)) ?>
+                            <option value="" <?= $tingkatFilter === '' ? 'selected' : '' ?>>Semua</option>
+                            <?php foreach ($daftarTingkat as $tingkat): ?>
+                                <option value="<?= $tingkat ?>" <?= $tingkatFilter === $tingkat ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars(ucwords(str_replace('_', ' ', $tingkat))) ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
                     </div>
                     <div class="col-12 col-lg-2 d-flex gap-2">
                         <button class="btn btn-primary flex-grow-1" type="submit">Tampilkan</button>
-                        <a class="btn btn-outline-secondary" href="<?= $escape($jalurAkar . '/media/laporan.php') ?>">Reset</a>
+                        <a class="btn btn-outline-secondary" href="laporan.php">Reset</a>
                     </div>
                 </form>
                 <p class="small text-secondary mt-3 mb-0">Rentang tanggal menggunakan tanggal pengajuan.</p>
@@ -341,11 +201,29 @@ require_once __DIR__ . '/../komponen/navigasi.php';
                 </div>
             </section>
 
+            <section class="row g-3 mb-4" aria-label="Rekap per kelompok">
+                <?php foreach ($rekap as $judulRekap => $isiRekap): ?>
+                    <div class="col-12 col-md-4">
+                        <div class="card h-100">
+                            <div class="card-body">
+                                <h2 class="h6 fw-bold"><?= $judulRekap ?></h2>
+                                <?php foreach ($isiRekap as $nama => $jumlah): ?>
+                                    <div class="d-flex justify-content-between">
+                                        <span><?= ucwords(str_replace('_', ' ', $nama)) ?></span>
+                                        <strong><?= $jumlah ?></strong>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </section>
+
             <section class="card" aria-labelledby="judulTabelLaporan">
                 <div class="card-body">
                     <div class="mb-3">
                         <h2 id="judulTabelLaporan" class="h5 mb-1">Rekapitulasi Pengajuan</h2>
-                        <p class="small text-secondary mb-0">Periode <?= $escape($periode) ?></p>
+                        <p class="small text-secondary mb-0">Periode <?= htmlspecialchars($periode) ?></p>
                     </div>
                     <?php if ($daftarPengajuan): ?>
                         <div class="table-responsive">
@@ -366,20 +244,20 @@ require_once __DIR__ . '/../komponen/navigasi.php';
                                         <?php $status = $labelStatus[$pengajuan['status']] ?? ['nama' => 'Tidak diketahui', 'kelas' => 'text-bg-secondary']; ?>
                                         <tr>
                                             <td><?= $indeks + 1 ?></td>
-                                            <td class="text-nowrap"><?= $escape(date('d/m/Y', strtotime($pengajuan['dibuat_pada']))) ?></td>
-                                            <td><?= $escape($pengajuan['nama_lengkap']) ?></td>
+                                            <td class="text-nowrap"><?= htmlspecialchars(date('d/m/Y', strtotime($pengajuan['dibuat_pada']))) ?></td>
+                                            <td><?= htmlspecialchars($pengajuan['nama_lengkap']) ?></td>
                                             <td><?= $pengajuan['nomor_identitas'] !== null && $pengajuan['nomor_identitas'] !== ''
-                                                ? $escape($pengajuan['nomor_identitas'])
+                                                ? htmlspecialchars($pengajuan['nomor_identitas'])
                                                 : '-' ?></td>
                                             <td>
-                                                <span class="fw-semibold"><?= $escape($pengajuan['judul']) ?></span>
-                                                <span class="d-block small text-secondary"><?= $escape($pengajuan['subkategori']) ?></span>
+                                                <span class="fw-semibold"><?= htmlspecialchars($pengajuan['judul']) ?></span>
+                                                <span class="d-block small text-secondary"><?= htmlspecialchars($pengajuan['subkategori']) ?></span>
                                             </td>
                                             <td>
-                                                <?= $escape($formatLabel($pengajuan['kategori'])) ?>
-                                                <span class="d-block small text-secondary"><?= $escape($formatLabel($pengajuan['tingkat_kegiatan'])) ?></span>
+                                                <?= htmlspecialchars(ucwords(str_replace('_', ' ', $pengajuan['kategori']))) ?>
+                                                <span class="d-block small text-secondary"><?= htmlspecialchars(ucwords(str_replace('_', ' ', $pengajuan['tingkat_kegiatan']))) ?></span>
                                             </td>
-                                            <td><span class="badge <?= $escape($status['kelas']) ?>"><?= $escape($status['nama']) ?></span></td>
+                                            <td><span class="badge <?= htmlspecialchars($status['kelas']) ?>"><?= htmlspecialchars($status['nama']) ?></span></td>
                                         </tr>
                                     <?php endforeach; ?>
                                 </tbody>

@@ -2,9 +2,9 @@
 require_once __DIR__ . '/../pemeriksaan/cek_media.php';
 
 $judulHalaman = 'Dashboard Tim Media';
-$namaMedia = $_SESSION['nama_lengkap'] ?? 'Tim Media';
-$namaMedia = is_string($namaMedia) && trim($namaMedia) !== '' ? trim($namaMedia) : 'Tim Media';
+$namaMedia = $_SESSION['nama_lengkap'];
 
+// Sapaan mengikuti jam sekarang
 $jamSekarang = (int) date('G');
 if ($jamSekarang < 11) {
     $sapaan = 'Selamat pagi';
@@ -17,44 +17,37 @@ if ($jamSekarang < 11) {
 }
 
 $dashboardSiap = false;
-$statistikPengajuan = [];
-$pengajuanTerbaru = [];
 $pesanKesalahan = '';
 
 try {
     require_once __DIR__ . '/../konfigurasi/basis_data.php';
 
-    $hasilStatistik = $koneksi->query(
-        "SELECT
-            COUNT(*) AS total,
-            COALESCE(SUM(status = 'terkirim'), 0) AS terkirim,
-            COALESCE(SUM(status = 'terbit'), 0) AS terbit,
-            COALESCE(SUM(status = 'tolak'), 0) AS tolak
-        FROM pengajuan"
-    );
-    $statistikPengajuan = $hasilStatistik->fetch_assoc();
-
-    $hasilPengajuan = $koneksi->query(
-        "SELECT p.id_pengajuan, p.judul, p.dibuat_pada, p.status, u.nama_lengkap
-        FROM pengajuan AS p
-        INNER JOIN pengguna AS u ON u.id_pengguna = p.id_pengguna
-        ORDER BY p.dibuat_pada DESC, p.id_pengajuan DESC
-        LIMIT 5"
-    );
-    while ($barisPengajuan = $hasilPengajuan->fetch_assoc()) {
-        $pengajuanTerbaru[] = $barisPengajuan;
+    // 1. Hitung pengajuan untuk setiap status
+    $statistikPengajuan = ['terkirim' => 0, 'tolak' => 0, 'terbit' => 0];
+    $hasil = $koneksi->query("SELECT status, COUNT(*) AS jumlah FROM pengajuan GROUP BY status");
+    while ($baris = $hasil->fetch_assoc()) {
+        $statistikPengajuan[$baris['status']] = $baris['jumlah'];
     }
+    $statistikPengajuan['total'] = array_sum($statistikPengajuan);
+
+    // 2. Ambil lima pengajuan terbaru
+    $hasil = $koneksi->query(
+        "SELECT p.*, u.nama_lengkap
+         FROM pengajuan AS p
+         INNER JOIN pengguna AS u ON u.id_pengguna = p.id_pengguna
+         ORDER BY p.dibuat_pada DESC, p.id_pengajuan DESC
+         LIMIT 5"
+    );
+    $pengajuanTerbaru = $hasil->fetch_all(MYSQLI_ASSOC);
 
     $dashboardSiap = true;
 } catch (mysqli_sql_exception $exception) {
-    error_log('Gagal memuat dashboard Tim Media: ' . $exception->getMessage());
+    error_log('Gagal memuat dashboard: ' . $exception->getMessage());
     $pesanKesalahan = 'Data dashboard belum dapat dimuat. Pastikan database RAMS sudah tersedia dan coba lagi.';
 }
 
 require_once __DIR__ . '/../komponen/kepala.php';
 require_once __DIR__ . '/../komponen/navigasi.php';
-
-$jalurAkar = $jalurAkar ?? '';
 ?>
 <main class="rams-content">
     <div class="container-fluid">
@@ -62,21 +55,21 @@ $jalurAkar = $jalurAkar ?? '';
             <div>
                 <h1 class="h3 rams-page-title mb-1">Dashboard Tim Media</h1>
                 <p class="text-secondary mb-0">
-                    <?= htmlspecialchars($sapaan, ENT_QUOTES, 'UTF-8') ?>,
-                    <?= htmlspecialchars($namaMedia, ENT_QUOTES, 'UTF-8') ?>. Berikut ringkasan pengajuan prestasi.
+                    <?= $sapaan ?>,
+                    <?= htmlspecialchars($namaMedia) ?>. Berikut ringkasan pengajuan prestasi.
                 </p>
             </div>
             <div class="text-secondary">
                 <i class="fa-regular fa-calendar me-2" aria-hidden="true"></i>
-                <time datetime="<?= htmlspecialchars(date('Y-m-d'), ENT_QUOTES, 'UTF-8') ?>">
-                    <?= htmlspecialchars(date('d/m/Y'), ENT_QUOTES, 'UTF-8') ?>
+                <time datetime="<?= date('Y-m-d') ?>">
+                    <?= date('d/m/Y') ?>
                 </time>
             </div>
         </div>
 
         <?php if ($pesanKesalahan !== ''): ?>
             <div class="alert alert-danger" role="alert" data-autoclose="false">
-                <?= htmlspecialchars($pesanKesalahan, ENT_QUOTES, 'UTF-8') ?>
+                <?= htmlspecialchars($pesanKesalahan) ?>
             </div>
         <?php endif; ?>
 
@@ -92,14 +85,14 @@ $jalurAkar = $jalurAkar ?? '';
                 ?>
                 <?php foreach ($kartuStatistik as $kartu): ?>
                     <div class="col-12 col-sm-6 col-xl-3">
-                        <div class="card rams-card rams-stat-card h-100 <?= htmlspecialchars($kartu['kelas'], ENT_QUOTES, 'UTF-8') ?>">
+                        <div class="card rams-card rams-stat-card h-100 <?= $kartu['kelas'] ?>">
                             <div class="card-body d-flex justify-content-between align-items-center">
                                 <div>
-                                    <p class="text-secondary mb-1"><?= htmlspecialchars($kartu['judul'], ENT_QUOTES, 'UTF-8') ?></p>
+                                    <p class="text-secondary mb-1"><?= $kartu['judul'] ?></p>
                                     <p class="h3 mb-0"><?= number_format((int) $kartu['nilai'], 0, ',', '.') ?></p>
                                 </div>
                                 <span class="rams-stat-icon" aria-hidden="true">
-                                    <i class="fa-solid <?= htmlspecialchars($kartu['ikon'], ENT_QUOTES, 'UTF-8') ?>"></i>
+                                    <i class="fa-solid <?= $kartu['ikon'] ?>"></i>
                                 </span>
                             </div>
                         </div>
@@ -110,7 +103,7 @@ $jalurAkar = $jalurAkar ?? '';
             <section class="card rams-card mb-4">
                 <div class="card-header bg-white d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 py-3">
                     <h2 class="h5 mb-0">Pengajuan Terbaru</h2>
-                    <a class="btn btn-sm btn-outline-primary" href="<?= htmlspecialchars($jalurAkar, ENT_QUOTES, 'UTF-8') ?>/media/pengajuan.php">
+                    <a class="btn btn-sm btn-outline-primary" href="pengajuan.php">
                         Lihat Semua Pengajuan
                     </a>
                 </div>
@@ -138,19 +131,19 @@ $jalurAkar = $jalurAkar ?? '';
                                     $tanggalPengajuan = strtotime($pengajuan['dibuat_pada']);
                                     ?>
                                     <tr>
-                                        <td class="fw-semibold"><?= htmlspecialchars($pengajuan['judul'], ENT_QUOTES, 'UTF-8') ?></td>
-                                        <td><?= htmlspecialchars($pengajuan['nama_lengkap'], ENT_QUOTES, 'UTF-8') ?></td>
+                                        <td class="fw-semibold"><?= htmlspecialchars($pengajuan['judul']) ?></td>
+                                        <td><?= htmlspecialchars($pengajuan['nama_lengkap']) ?></td>
                                         <td>
-                                            <?= $tanggalPengajuan !== false ? htmlspecialchars(date('d/m/Y', $tanggalPengajuan), ENT_QUOTES, 'UTF-8') : '-' ?>
+                                            <?= $tanggalPengajuan !== false ? date('d/m/Y', $tanggalPengajuan) : '-' ?>
                                         </td>
                                         <td>
-                                            <span class="badge <?= htmlspecialchars($badgeStatus['kelas'], ENT_QUOTES, 'UTF-8') ?>">
-                                                <?= htmlspecialchars($badgeStatus['label'], ENT_QUOTES, 'UTF-8') ?>
+                                            <span class="badge <?= $badgeStatus['kelas'] ?>">
+                                                <?= $badgeStatus['label'] ?>
                                             </span>
                                         </td>
                                         <td class="text-end">
                                             <a class="btn btn-sm btn-primary"
-                                                href="<?= htmlspecialchars($jalurAkar, ENT_QUOTES, 'UTF-8') ?>/media/detail_pengajuan.php?id_pengajuan=<?= (int) $pengajuan['id_pengajuan'] ?>">
+                                                href="detail_pengajuan.php?id_pengajuan=<?= (int) $pengajuan['id_pengajuan'] ?>">
                                                 Detail / Periksa
                                             </a>
                                         </td>
@@ -174,20 +167,20 @@ $jalurAkar = $jalurAkar ?? '';
             <div class="row g-3">
                 <?php
                 $pintasan = [
-                    ['judul' => 'Pengelolaan Pengajuan', 'deskripsi' => 'Periksa dan kelola pengajuan prestasi.', 'ikon' => 'fa-clipboard-check', 'tautan' => '/media/pengajuan.php'],
-                    ['judul' => 'Publikasi', 'deskripsi' => 'Kelola tautan publikasi prestasi.', 'ikon' => 'fa-bullhorn', 'tautan' => '/media/publikasi.php'],
-                    ['judul' => 'Pengelolaan Pengguna', 'deskripsi' => 'Lihat daftar pengguna RAMS.', 'ikon' => 'fa-users', 'tautan' => '/media/pengguna.php'],
-                    ['judul' => 'Laporan', 'deskripsi' => 'Lihat ringkasan laporan prestasi.', 'ikon' => 'fa-chart-column', 'tautan' => '/media/laporan.php'],
+                    ['judul' => 'Pengelolaan Pengajuan', 'deskripsi' => 'Periksa dan kelola pengajuan prestasi.', 'ikon' => 'fa-clipboard-check', 'tautan' => 'pengajuan.php'],
+                    ['judul' => 'Publikasi', 'deskripsi' => 'Kelola tautan publikasi prestasi.', 'ikon' => 'fa-bullhorn', 'tautan' => 'publikasi.php'],
+                    ['judul' => 'Pengelolaan Pengguna', 'deskripsi' => 'Lihat daftar pengguna RAMS.', 'ikon' => 'fa-users', 'tautan' => 'pengguna.php'],
+                    ['judul' => 'Laporan', 'deskripsi' => 'Lihat ringkasan laporan prestasi.', 'ikon' => 'fa-chart-column', 'tautan' => 'laporan.php'],
                 ];
                 ?>
                 <?php foreach ($pintasan as $item): ?>
                     <div class="col-12 col-sm-6 col-xl-3">
                         <a class="card rams-card rams-shortcut-card h-100 text-decoration-none"
-                            href="<?= htmlspecialchars($jalurAkar . $item['tautan'], ENT_QUOTES, 'UTF-8') ?>">
+                            href="<?= $item['tautan'] ?>">
                             <div class="card-body">
-                                <i class="fa-solid <?= htmlspecialchars($item['ikon'], ENT_QUOTES, 'UTF-8') ?> text-primary mb-3" aria-hidden="true"></i>
-                                <h3 class="h6 text-primary"><?= htmlspecialchars($item['judul'], ENT_QUOTES, 'UTF-8') ?></h3>
-                                <p class="small text-secondary mb-0"><?= htmlspecialchars($item['deskripsi'], ENT_QUOTES, 'UTF-8') ?></p>
+                                <i class="fa-solid <?= $item['ikon'] ?> text-primary mb-3" aria-hidden="true"></i>
+                                <h3 class="h6 text-primary"><?= $item['judul'] ?></h3>
+                                <p class="small text-secondary mb-0"><?= $item['deskripsi'] ?></p>
                             </div>
                         </a>
                     </div>

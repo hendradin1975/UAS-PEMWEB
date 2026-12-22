@@ -2,6 +2,9 @@
 // Penjelasan baris per baris: PANDUAN_MAHASISWA.md bagian 5
 // Formulir pengajuan, dipakai oleh tambah_pengajuan.php dan ubah_pengajuan.php.
 // Butuh dua variabel: $p (data lama; array kosong untuk pengajuan baru) dan $aksi (tujuan form).
+// Kalau pengiriman sebelumnya gagal, tampilkan lagi isian yang tadi
+$p = array_merge($p, $_SESSION['isian'] ?? []);
+unset($_SESSION['isian']);
 $nilai = fn(string $kolom): string => htmlspecialchars($p[$kolom] ?? '');
 ?>
 <form method="post" action="<?= $aksi ?>" class="rams-card p-4">

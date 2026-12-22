@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Jost&family=Poppins:wght@700&display=swap');
+
 
 /* =================================
    RAMS COLOR VARIABLES
@@ -27,7 +29,7 @@
 body {
     background-color: var(--rams-background);
     color: var(--rams-text-primary);
-    font-family: Arial, sans-serif;
+    font-family: Inter, Arial, sans-serif;
 }
 
 /* =================================
@@ -40,162 +42,90 @@ body {
     padding: 12px 20px;
 }
 
-.rams-topbar-title {
-    color: var(--rams-primary);
-    font-size: 1.15rem;
-    font-weight: 700;
-}
-
 /* =================================
    SIDEBAR
 ================================= */
 
 .rams-sidebar {
     background-color: var(--rams-primary);
-    color: var(--rams-text-inverted);
     display: flex;
     flex-direction: column;
     position: fixed;
-    top: 62px;
+    top: 0;
     bottom: 0;
     left: 0;
     z-index: 1010;
     width: 80px;
-    min-height: calc(100vh - 62px);
-    overflow-y: auto;
-    padding: 20px 10px;
+    overflow: hidden auto;
+    padding: 24px 14px;
     transition: width 0.2s ease;
 }
 
 .rams-sidebar-brand {
     display: flex;
     align-items: center;
-    justify-content: center;
+    gap: 12px;
     color: var(--rams-text-inverted);
-}
-
-.rams-sidebar-brand-text {
-    display: none;
+    font-size: 1.75rem;
+    font-weight: 700;
 }
 
 .rams-sidebar-logo {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 42px;
-    height: 42px;
-    flex: 0 0 42px;
-    border-radius: 10px;
-    background-color: var(--rams-button);
-    font-size: 1.2rem;
-}
-
-.rams-sidebar-description {
-    display: none;
-    margin-top: 2px;
-    color: var(--rams-secondary);
-    font-size: 0.7rem;
-    line-height: 1.3;
+    width: 52px;
+    height: 52px;
+    flex: 0 0 52px;
+    background: url('../img/logo.png') center / contain no-repeat;
 }
 
 .rams-sidebar-menu {
-    width: 100%;
-    margin-top: 28px;
-}
-
-.rams-sidebar-heading {
-    display: none;
-    margin: 0 0 10px 10px;
-    color: var(--rams-secondary);
-    font-size: 0.75rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-}
-
-.rams-sidebar-footer {
-    margin-top: auto;
-    padding-top: 24px;
-}
-
-.rams-sidebar-footer .btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0.45rem 0;
+    margin: auto 0;
+    font-family: Jost, Inter, sans-serif;
 }
 
 .rams-sidebar .nav-link {
     display: flex;
     align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    padding: 12px 0;
+    gap: 14px;
+    padding: 16px 14px;
     white-space: nowrap;
     color: var(--rams-secondary);
-    border-radius: 8px;
-    margin-bottom: 5px;
 }
 
 .rams-sidebar .nav-link i,
-.rams-sidebar-footer .btn i {
-    width: 20px;
-    margin-right: 0 !important;
-    text-align: center;
-}
-
-.rams-sidebar-label {
-    display: none;
+.rams-sidebar .nav-link svg {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 24px;
+    font-size: 24px;
 }
 
 .rams-sidebar .nav-link:hover,
 .rams-sidebar .nav-link.active {
     color: var(--rams-text-inverted);
-    background-color: var(--rams-button);
+}
+
+.rams-sidebar-footer .btn {
+    padding: 12px 0;
+    color: var(--rams-error);
+    border-color: var(--rams-error);
+}
+
+/* Tulisan menu hanya tampil saat sidebar melebar */
+.rams-sidebar-brand-text,
+.rams-sidebar-label {
+    display: none;
 }
 
 .rams-sidebar:hover,
 .rams-sidebar:focus-within {
-    width: 260px;
-    box-shadow: 4px 0 16px rgba(20, 43, 74, 0.16);
-}
-
-.rams-sidebar:hover .rams-sidebar-brand,
-.rams-sidebar:focus-within .rams-sidebar-brand {
-    justify-content: flex-start;
-    gap: 12px;
+    width: 220px;
 }
 
 .rams-sidebar:hover .rams-sidebar-brand-text,
-.rams-sidebar:focus-within .rams-sidebar-brand-text,
-.rams-sidebar:hover .rams-sidebar-description,
-.rams-sidebar:focus-within .rams-sidebar-description,
-.rams-sidebar:hover .rams-sidebar-heading,
-.rams-sidebar:focus-within .rams-sidebar-heading {
-    display: block;
-}
-
-.rams-sidebar:hover .nav-link,
-.rams-sidebar:focus-within .nav-link {
-    justify-content: flex-start;
-    padding: 12px 15px;
-}
-
-.rams-sidebar:hover .nav-link i,
-.rams-sidebar:focus-within .nav-link i {
-    margin-right: 8px !important;
-}
-
 .rams-sidebar:hover .rams-sidebar-label,
+.rams-sidebar:focus-within .rams-sidebar-brand-text,
 .rams-sidebar:focus-within .rams-sidebar-label {
     display: inline;
-}
-
-.rams-sidebar:hover .rams-sidebar-footer .btn,
-.rams-sidebar:focus-within .rams-sidebar-footer .btn {
-    justify-content: flex-start;
-    padding: 0.45rem 0.75rem;
-    text-align: left;
 }
 
 /* =================================
@@ -210,11 +140,12 @@ body {
 
 .rams-footer {
     margin-left: 80px;
-    border-color: var(--rams-border) !important;
+    color: var(--rams-text-secondary);
 }
 
 .rams-page-title {
     color: var(--rams-primary);
+    font-family: Poppins, Inter, sans-serif;
     font-weight: 700;
     margin-bottom: 20px;
 }
@@ -227,6 +158,7 @@ body {
    CARD
 ================================= */
 
+.card,
 .rams-card {
     background-color: var(--rams-surface);
     border: 1px solid var(--rams-border);
@@ -274,18 +206,18 @@ body {
 }
 
 .rams-badge-terkirim {
-    background-color: var(--rams-warning);
-    color: var(--rams-text-primary);
+    background-color: #FBF0DC;
+    color: #7A5312;
 }
 
 .rams-badge-terbit {
-    background-color: var(--rams-success);
-    color: var(--rams-text-inverted);
+    background-color: #DDF1E8;
+    color: #1C6446;
 }
 
 .rams-badge-tolak {
-    background-color: var(--rams-error);
-    color: var(--rams-text-inverted);
+    background-color: #FBE3E5;
+    color: #A23B46;
 }
 
 .rams-shortcut-card {
@@ -297,8 +229,21 @@ body {
 }
 
 /* =================================
-   BUTTON
+   LINK DAN BUTTON
 ================================= */
+
+body {
+    --bs-link-color-rgb: 36, 74, 115;
+    --bs-link-hover-color-rgb: 20, 43, 74;
+}
+
+.btn-outline-primary {
+    --bs-btn-color: var(--rams-button);
+    --bs-btn-border-color: var(--rams-button);
+    --bs-btn-hover-bg: var(--rams-button);
+    --bs-btn-hover-border-color: var(--rams-button);
+    --bs-btn-active-bg: var(--rams-primary);
+}
 
 .btn-primary {
     --bs-btn-bg: var(--rams-button);
@@ -337,12 +282,40 @@ body {
     border-radius: 999px;
     font-size: 0.8rem;
     font-weight: 600;
+}
+
+.rams-status-terkirim { background-color: #FBF0DC; color: #7A5312; }
+.rams-status-tolak    { background-color: #FBE3E5; color: #A23B46; }
+.rams-status-terbit   { background-color: #DDF1E8; color: #1C6446; }
+
+/* =================================
+   MASUK DAN DAFTAR
+================================= */
+
+.rams-auth-logo {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: calc(100vh - 48px);
+    border-radius: 16px;
+    background-color: var(--rams-primary);
     color: var(--rams-text-inverted);
 }
 
-.rams-status-terkirim { background-color: var(--rams-warning); }
-.rams-status-tolak    { background-color: var(--rams-error); }
-.rams-status-terbit   { background-color: var(--rams-success); }
+.rams-auth-form {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.rams-auth-form form {
+    width: 100%;
+    max-width: 536px;
+}
+
+.rams-auth-form .form-control {
+    padding: 12px;
+}
 
 /* =================================
    RESPONSIVE
@@ -351,42 +324,17 @@ body {
 @media (max-width: 767.98px) {
     .rams-sidebar {
         display: none;
-        top: 62px;
-        width: min(280px, 85vw);
-        min-height: auto;
-        padding: 20px 16px;
+        top: 66px;
+        width: 220px;
     }
 
     .rams-sidebar.is-open {
         display: flex;
     }
 
-    .rams-sidebar .rams-sidebar-brand {
-        justify-content: flex-start;
-        gap: 12px;
-    }
-
     .rams-sidebar .rams-sidebar-brand-text,
-    .rams-sidebar .rams-sidebar-description,
-    .rams-sidebar .rams-sidebar-heading,
     .rams-sidebar .rams-sidebar-label {
-        display: block;
-    }
-
-    .rams-sidebar .nav-link {
-        justify-content: flex-start;
-        padding: 12px 15px;
-    }
-
-    .rams-sidebar .nav-link i,
-    .rams-sidebar-footer .btn i {
-        margin-right: 8px !important;
-    }
-
-    .rams-sidebar-footer .btn {
-        justify-content: flex-start;
-        padding: 0.45rem 0.75rem;
-        text-align: left;
+        display: inline;
     }
 
     .rams-topbar {
@@ -400,6 +348,37 @@ body {
 
     .rams-footer {
         margin-left: 0;
+    }
+}
+
+@media screen and (min-width: 768px) {
+    body:not(.rams-auth) {
+        background-color: var(--rams-primary);
+    }
+
+    .rams-topbar {
+        display: none;
+    }
+
+    .rams-content {
+        position: relative;
+        flex: 1 0 0;
+        width: auto;
+        min-height: calc(100vh - 90px);
+        margin: 24px 24px 0 80px;
+        border-radius: 16px;
+        background-color: var(--rams-surface);
+    }
+
+    /* Tombol "Pengajuan Baru" di dasbor mahasiswa: kanan atas */
+    .rams-content > a.btn.mt-4 {
+        position: absolute;
+        top: 8px;
+        right: 25px;
+    }
+
+    .rams-footer {
+        color: var(--rams-secondary);
     }
 }
 

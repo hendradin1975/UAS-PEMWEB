@@ -1,136 +1,76 @@
 <?php
 require_once __DIR__ . '/../pemeriksaan/cek_media.php';
+require_once __DIR__ . '/../konfigurasi/basis_data.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    http_response_code(405);
-    header('Allow: POST');
-    exit('Metode permintaan tidak diizinkan.');
-}
-
-$idPengajuan = filter_var($_POST['id_pengajuan'] ?? null, FILTER_VALIDATE_INT);
-$jalurSkrip = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
-$jalurAkar = rtrim(dirname(dirname($jalurSkrip)), '/');
-$urlKembali = $idPengajuan !== false && $idPengajuan > 0
-    ? $jalurAkar . '/media/detail_pengajuan.php?id_pengajuan=' . $idPengajuan
-    : $jalurAkar . '/media/pengajuan.php';
-
-$tokenSession = $_SESSION['token_csrf'] ?? '';
-$tokenForm = $_POST['token_csrf'] ?? '';
-if (
-    $idPengajuan === false || $idPengajuan < 1
-    || !is_string($tokenSession) || $tokenSession === ''
-    || !is_string($tokenForm) || !hash_equals($tokenSession, $tokenForm)
-) {
-    $_SESSION['pesan_gagal'] = 'Permintaan tidak valid. Muat ulang halaman lalu coba lagi.';
-    header('Location: ' . $urlKembali);
+    header('Location: ../media/pengajuan.php');
     exit;
 }
 
-$mediaPublikasi = $_POST['media_publikasi'] ?? '';
-$tautanPublikasi = $_POST['tautan_publikasi'] ?? '';
-$mediaDiizinkan = ['instagram', 'situs_web', 'facebook', 'lainnya'];
-if (!is_string($mediaPublikasi) || !in_array($mediaPublikasi, $mediaDiizinkan, true)) {
-    $_SESSION['pesan_gagal'] = 'Pilih media publikasi yang valid.';
+$idPengajuan = (int) ($_POST['id_pengajuan'] ?? 0);
+$media = $_POST['media_publikasi'] ?? '';
+$tautan = trim($_POST['tautan_publikasi'] ?? '');
+$tanggal = $_POST['tanggal_publikasi'] ?? '';
+$idPenerbit = (int) $_SESSION['id_pengguna'];
+$urlKembali = '../media/detail_pengajuan.php?id_pengajuan=' . $idPengajuan;
+
+// Periksa token dan isian satu per satu
+$tanggalObjek = DateTime::createFromFormat('Y-m-d', $tanggal);
+$galat = '';
+if (!hash_equals($_SESSION['token_csrf'] ?? '', $_POST['token_csrf'] ?? '') || empty($_POST['token_csrf'])) {
+    $galat = 'Permintaan tidak valid. Muat ulang halaman lalu coba lagi.';
+} elseif (!in_array($media, ['instagram', 'situs_web', 'facebook', 'lainnya'], true)) {
+    $galat = 'Pilih media publikasi yang valid.';
+} elseif (!filter_var($tautan, FILTER_VALIDATE_URL) || !preg_match('#^https?://#i', $tautan) || strlen($tautan) > 500) {
+    $galat = 'Masukkan URL publikasi HTTP atau HTTPS yang valid (maksimal 500 karakter).';
+} elseif (!$tanggalObjek || $tanggalObjek->format('Y-m-d') !== $tanggal || $tanggal > date('Y-m-d')) {
+    $galat = 'Tanggal publikasi tidak valid.';
+}
+if ($galat !== '') {
+    $_SESSION['pesan_gagal'] = $galat;
     header('Location: ' . $urlKembali);
     exit;
 }
+$waktuPublikasi = $tanggal . date(' H:i:s');
 
-if (!is_string($tautanPublikasi)) {
-    $tautanPublikasi = '';
-}
-$tautanPublikasi = trim($tautanPublikasi);
-$skemaTautan = strtolower((string) parse_url($tautanPublikasi, PHP_URL_SCHEME));
-if (
-    strlen($tautanPublikasi) > 500
-    || filter_var($tautanPublikasi, FILTER_VALIDATE_URL) === false
-    || !in_array($skemaTautan, ['http', 'https'], true)
-) {
-    $_SESSION['pesan_gagal'] = 'Masukkan URL publikasi HTTP atau HTTPS yang valid (maksimal 500 karakter).';
-    header('Location: ' . $urlKembali);
-    exit;
-}
-
-$transaksiAktif = false;
-$pesanBerhasil = '';
+// Transaksi: publikasi, riwayat, dan status harus tersimpan semua, atau tidak sama sekali
+$koneksi->begin_transaction();
 try {
-    require_once __DIR__ . '/../konfigurasi/basis_data.php';
+    // FOR UPDATE mengunci baris supaya tidak diubah orang lain saat diproses
+    $stmt = $koneksi->prepare("SELECT status FROM pengajuan WHERE id_pengajuan = ? FOR UPDATE");
+    $stmt->bind_param('i', $idPengajuan);
+    $stmt->execute();
+    $pengajuan = $stmt->get_result()->fetch_assoc();
 
-    $koneksi->begin_transaction();
-    $transaksiAktif = true;
-
-    $pernyataanStatus = $koneksi->prepare(
-        'SELECT status FROM pengajuan WHERE id_pengajuan = ? FOR UPDATE'
-    );
-    $pernyataanStatus->bind_param('i', $idPengajuan);
-    $pernyataanStatus->execute();
-    $pernyataanStatus->bind_result($statusAktual);
-    $pengajuanAda = $pernyataanStatus->fetch();
-    $pernyataanStatus->close();
-
-    if (!$pengajuanAda || !in_array($statusAktual, ['terkirim', 'terbit'], true)) {
+    if (!$pengajuan || $pengajuan['status'] === 'tolak') {
         $koneksi->rollback();
-        $transaksiAktif = false;
-        $_SESSION['pesan_gagal'] = !$pengajuanAda
-            ? 'Pengajuan tidak ditemukan.'
-            : 'Pengajuan yang ditolak tidak dapat diterbitkan sebelum dikirim ulang mahasiswa.';
-        header('Location: ' . $urlKembali);
-        exit;
-    }
-
-    $idPenerbit = (int) $_SESSION['id_pengguna'];
-    $pernyataanPublikasi = $koneksi->prepare(
-        'INSERT INTO publikasi (id_pengajuan, id_penerbit, media_publikasi, tautan_publikasi)
-        VALUES (?, ?, ?, ?)'
-    );
-    $pernyataanPublikasi->bind_param(
-        'iiss',
-        $idPengajuan,
-        $idPenerbit,
-        $mediaPublikasi,
-        $tautanPublikasi
-    );
-    $pernyataanPublikasi->execute();
-    $pernyataanPublikasi->close();
-
-    if ($statusAktual === 'terkirim') {
-        $keputusan = 'terbit';
-        $catatan = null;
-        $pernyataanRiwayat = $koneksi->prepare(
-            'INSERT INTO riwayat_verifikasi (id_pengajuan, id_pemeriksa, keputusan, catatan)
-            VALUES (?, ?, ?, ?)'
+        $_SESSION['pesan_gagal'] = 'Pengajuan tidak ditemukan atau sedang berstatus ditolak.';
+    } else {
+        $stmt = $koneksi->prepare(
+            "INSERT INTO publikasi (id_pengajuan, id_penerbit, media_publikasi, tautan_publikasi, diterbitkan_pada)
+             VALUES (?, ?, ?, ?, ?)"
         );
-        $pernyataanRiwayat->bind_param('iiss', $idPengajuan, $idPenerbit, $keputusan, $catatan);
-        $pernyataanRiwayat->execute();
-        $pernyataanRiwayat->close();
+        $stmt->bind_param('iisss', $idPengajuan, $idPenerbit, $media, $tautan, $waktuPublikasi);
+        $stmt->execute();
 
-        $pernyataanUbahStatus = $koneksi->prepare(
-            "UPDATE pengajuan SET status = 'terbit' WHERE id_pengajuan = ? AND status = 'terkirim'"
-        );
-        $pernyataanUbahStatus->bind_param('i', $idPengajuan);
-        $pernyataanUbahStatus->execute();
-        $barisDiubah = $pernyataanUbahStatus->affected_rows;
-        $pernyataanUbahStatus->close();
+        // Tautan pertama mengubah status menjadi terbit; tautan berikutnya hanya ditambahkan
+        if ($pengajuan['status'] === 'terkirim') {
+            $stmt = $koneksi->prepare(
+                "INSERT INTO riwayat_verifikasi (id_pengajuan, id_pemeriksa, keputusan) VALUES (?, ?, 'terbit')"
+            );
+            $stmt->bind_param('ii', $idPengajuan, $idPenerbit);
+            $stmt->execute();
 
-        if ($barisDiubah !== 1) {
-            $koneksi->rollback();
-            $transaksiAktif = false;
-            $_SESSION['pesan_gagal'] = 'Status pengajuan berubah. Muat ulang halaman sebelum mencoba lagi.';
-            header('Location: ' . $urlKembali);
-            exit;
+            $stmt = $koneksi->prepare("UPDATE pengajuan SET status = 'terbit' WHERE id_pengajuan = ?");
+            $stmt->bind_param('i', $idPengajuan);
+            $stmt->execute();
         }
 
-        $pesanBerhasil = 'Pengajuan berhasil diterbitkan dan tautan publikasi telah disimpan.';
-    } else {
-        $pesanBerhasil = 'Tautan publikasi tambahan berhasil disimpan.';
+        $koneksi->commit();
+        $_SESSION['pesan_sukses'] = 'Tautan publikasi berhasil disimpan. Pengajuan berstatus terbit.';
     }
-
-    $koneksi->commit();
-    $transaksiAktif = false;
-    $_SESSION['pesan_sukses'] = $pesanBerhasil;
 } catch (mysqli_sql_exception $exception) {
-    if ($transaksiAktif) {
-        $koneksi->rollback();
-    }
+    $koneksi->rollback();
     error_log('Gagal menyimpan publikasi: ' . $exception->getMessage());
     $_SESSION['pesan_gagal'] = 'Publikasi gagal disimpan. Silakan coba lagi.';
 }

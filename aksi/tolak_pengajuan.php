@@ -1,101 +1,59 @@
 <?php
 require_once __DIR__ . '/../pemeriksaan/cek_media.php';
+require_once __DIR__ . '/../konfigurasi/basis_data.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    http_response_code(405);
-    header('Allow: POST');
-    exit('Metode permintaan tidak diizinkan.');
+    header('Location: ../media/pengajuan.php');
+    exit;
 }
 
-$idPengajuan = filter_var($_POST['id_pengajuan'] ?? null, FILTER_VALIDATE_INT);
-$jalurSkrip = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
-$jalurAkar = rtrim(dirname(dirname($jalurSkrip)), '/');
-$urlKembali = $idPengajuan !== false && $idPengajuan > 0
-    ? $jalurAkar . '/media/detail_pengajuan.php?id_pengajuan=' . $idPengajuan
-    : $jalurAkar . '/media/pengajuan.php';
+$idPengajuan = (int) ($_POST['id_pengajuan'] ?? 0);
+$catatan = trim($_POST['catatan'] ?? '');
+$idPemeriksa = (int) $_SESSION['id_pengguna'];
+$urlKembali = '../media/detail_pengajuan.php?id_pengajuan=' . $idPengajuan;
 
-$tokenSession = $_SESSION['token_csrf'] ?? '';
-$tokenForm = $_POST['token_csrf'] ?? '';
-if (
-    $idPengajuan === false || $idPengajuan < 1
-    || !is_string($tokenSession) || $tokenSession === ''
-    || !is_string($tokenForm) || !hash_equals($tokenSession, $tokenForm)
-) {
-    $_SESSION['pesan_gagal'] = 'Permintaan tidak valid. Muat ulang halaman lalu coba lagi.';
+// Periksa token dan alasan penolakan
+$galat = '';
+if (!hash_equals($_SESSION['token_csrf'] ?? '', $_POST['token_csrf'] ?? '') || empty($_POST['token_csrf'])) {
+    $galat = 'Permintaan tidak valid. Muat ulang halaman lalu coba lagi.';
+} elseif ($catatan === '' || mb_strlen($catatan) > 2000) {
+    $galat = 'Alasan penolakan wajib diisi dan maksimal 2.000 karakter.';
+}
+if ($galat !== '') {
+    $_SESSION['pesan_gagal'] = $galat;
     header('Location: ' . $urlKembali);
     exit;
 }
 
-$catatan = $_POST['catatan'] ?? '';
-if (!is_string($catatan)) {
-    $catatan = '';
-}
-$catatan = trim($catatan);
-if ($catatan === '' || strlen($catatan) > 8000) {
-    $_SESSION['pesan_gagal'] = 'Alasan penolakan wajib diisi dan tidak boleh melebihi 2.000 karakter.';
-    header('Location: ' . $urlKembali);
-    exit;
-}
-
-$transaksiAktif = false;
+// Transaksi: riwayat dan status harus tersimpan dua-duanya, atau tidak sama sekali
+$koneksi->begin_transaction();
 try {
-    require_once __DIR__ . '/../konfigurasi/basis_data.php';
+    // FOR UPDATE mengunci baris supaya tidak diubah orang lain saat diproses
+    $stmt = $koneksi->prepare("SELECT status FROM pengajuan WHERE id_pengajuan = ? FOR UPDATE");
+    $stmt->bind_param('i', $idPengajuan);
+    $stmt->execute();
+    $pengajuan = $stmt->get_result()->fetch_assoc();
 
-    $koneksi->begin_transaction();
-    $transaksiAktif = true;
-
-    $pernyataanStatus = $koneksi->prepare(
-        'SELECT status FROM pengajuan WHERE id_pengajuan = ? FOR UPDATE'
-    );
-    $pernyataanStatus->bind_param('i', $idPengajuan);
-    $pernyataanStatus->execute();
-    $pernyataanStatus->bind_result($statusAktual);
-    $pengajuanAda = $pernyataanStatus->fetch();
-    $pernyataanStatus->close();
-
-    if (!$pengajuanAda || $statusAktual !== 'terkirim') {
+    if (!$pengajuan || $pengajuan['status'] !== 'terkirim') {
         $koneksi->rollback();
-        $transaksiAktif = false;
-        $_SESSION['pesan_gagal'] = !$pengajuanAda
-            ? 'Pengajuan tidak ditemukan.'
-            : 'Pengajuan ini sudah diperiksa dan tidak dapat ditolak kembali.';
-        header('Location: ' . $urlKembali);
-        exit;
+        $_SESSION['pesan_gagal'] = 'Pengajuan tidak ditemukan atau sudah diperiksa.';
+    } else {
+        $stmt = $koneksi->prepare(
+            "INSERT INTO riwayat_verifikasi (id_pengajuan, id_pemeriksa, keputusan, catatan)
+             VALUES (?, ?, 'tolak', ?)"
+        );
+        $stmt->bind_param('iis', $idPengajuan, $idPemeriksa, $catatan);
+        $stmt->execute();
+
+        $stmt = $koneksi->prepare("UPDATE pengajuan SET status = 'tolak' WHERE id_pengajuan = ?");
+        $stmt->bind_param('i', $idPengajuan);
+        $stmt->execute();
+
+        $koneksi->commit();
+        $_SESSION['pesan_sukses'] = 'Pengajuan berhasil ditolak dan alasan pemeriksaan telah dicatat.';
     }
-
-    $idPemeriksa = (int) $_SESSION['id_pengguna'];
-    $keputusan = 'tolak';
-    $pernyataanRiwayat = $koneksi->prepare(
-        'INSERT INTO riwayat_verifikasi (id_pengajuan, id_pemeriksa, keputusan, catatan)
-        VALUES (?, ?, ?, ?)'
-    );
-    $pernyataanRiwayat->bind_param('iiss', $idPengajuan, $idPemeriksa, $keputusan, $catatan);
-    $pernyataanRiwayat->execute();
-    $pernyataanRiwayat->close();
-
-    $pernyataanUbahStatus = $koneksi->prepare(
-        "UPDATE pengajuan SET status = 'tolak' WHERE id_pengajuan = ? AND status = 'terkirim'"
-    );
-    $pernyataanUbahStatus->bind_param('i', $idPengajuan);
-    $pernyataanUbahStatus->execute();
-    $barisDiubah = $pernyataanUbahStatus->affected_rows;
-    $pernyataanUbahStatus->close();
-
-    if ($barisDiubah !== 1) {
-        $koneksi->rollback();
-        $transaksiAktif = false;
-        $_SESSION['pesan_gagal'] = 'Status pengajuan berubah. Muat ulang halaman sebelum mencoba lagi.';
-        header('Location: ' . $urlKembali);
-        exit;
-    }
-
-    $koneksi->commit();
-    $transaksiAktif = false;
-    $_SESSION['pesan_sukses'] = 'Pengajuan berhasil ditolak dan alasan pemeriksaan telah dicatat.';
 } catch (mysqli_sql_exception $exception) {
-    if ($transaksiAktif) {
-        $koneksi->rollback();
-    }
+    $koneksi->rollback();
     error_log('Gagal menolak pengajuan: ' . $exception->getMessage());
     $_SESSION['pesan_gagal'] = 'Penolakan gagal disimpan. Silakan coba lagi.';
 }

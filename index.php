@@ -1,15 +1,13 @@
 <?php
-require_once 'komponen/kepala.php';
-?>
+session_start();
 
-<?php
-require_once 'komponen/navigasi.php';
-?>
-
-<!--Bikin kode kalian disini coyyyyyyyyyyyyyyyyyy -->
-<h1>Hello World👋🏽</h1>
-
-<!-- JANGAN BIKIN DIBAWAH KODE DIBAWAH INI -->
-<?php
-require_once 'komponen/kaki.php';
-?>
+// Arahkan pengguna ke halaman sesuai perannya
+$peran = $_SESSION['peran'] ?? '';
+if ($peran === 'media') {
+    header('Location: media/dasbor.php');
+} elseif ($peran === 'mahasiswa') {
+    header('Location: mahasiswa/dasbor.php');
+} else {
+    header('Location: masuk.php');
+}
+exit;

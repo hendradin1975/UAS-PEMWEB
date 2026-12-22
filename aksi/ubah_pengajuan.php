@@ -15,6 +15,7 @@ $id = (int) ($_POST['id_pengajuan'] ?? 0);
 [$data, $galat] = validasiPengajuan($_POST);
 if ($galat) {
     $_SESSION['galat'] = implode(' ', $galat);
+    $_SESSION['isian'] = $data;
     header('Location: ../mahasiswa/ubah_pengajuan.php?id=' . $id);
     exit;
 }

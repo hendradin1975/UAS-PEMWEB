@@ -1,13 +1,11 @@
 <?php
+// Kesalahan MySQL dilempar sebagai exception
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
-$hostDatabase = getenv('RAMS_DB_HOST');
-$userDatabase = getenv('RAMS_DB_USER');
-$passwordDatabase = getenv('RAMS_DB_PASSWORD');
+// Pengaturan bawaan Laragon: pengguna root tanpa kata sandi
+$host = getenv('RAMS_DB_HOST') ?: '127.0.0.1';
+$user = getenv('RAMS_DB_USER') ?: 'root';
+$password = getenv('RAMS_DB_PASSWORD') ?: '';
 
-$hostDatabase = $hostDatabase !== false && $hostDatabase !== '' ? $hostDatabase : '127.0.0.1';
-$userDatabase = $userDatabase !== false && $userDatabase !== '' ? $userDatabase : 'root';
-$passwordDatabase = $passwordDatabase !== false ? $passwordDatabase : '';
-
-$koneksi = new mysqli($hostDatabase, $userDatabase, $passwordDatabase, 'rams');
+$koneksi = new mysqli($host, $user, $password, 'rams');
 $koneksi->set_charset('utf8mb4');

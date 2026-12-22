@@ -14,6 +14,7 @@ $id_pengguna = (int) $_SESSION['id_pengguna'];
 [$data, $galat] = validasiPengajuan($_POST);
 if ($galat) {
     $_SESSION['galat'] = implode(' ', $galat);
+    $_SESSION['isian'] = $data;
     header('Location: ../mahasiswa/tambah_pengajuan.php');
     exit;
 }

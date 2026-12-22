@@ -79,6 +79,14 @@ function validasiPengajuan(array $masukan): array
             $galat[] = "Kolom $wajib wajib diisi.";
         }
     }
+    // Panjang isian tidak boleh melebihi ukuran kolom di basis data
+    $batas = ['judul' => 255, 'nama_kegiatan' => 255, 'penyelenggara' => 150, 'lokasi' => 150,
+              'capaian' => 150, 'deskripsi' => 10000, 'tautan_bukti' => 500];
+    foreach ($batas as $k => $maksimal) {
+        if (mb_strlen($data[$k]) > $maksimal) {
+            $galat[] = "Kolom $k maksimal $maksimal karakter.";
+        }
+    }
     if (!array_key_exists($data['kategori'], SUBKATEGORI)
         || !in_array($data['subkategori'], SUBKATEGORI[$data['kategori']], true)) {
         $galat[] = 'Pasangan kategori dan subkategori tidak valid.';
@@ -89,6 +97,8 @@ function validasiPengajuan(array $masukan): array
     $tanggal = DateTime::createFromFormat('Y-m-d', $data['tanggal_kegiatan']);
     if (!$tanggal || $tanggal->format('Y-m-d') !== $data['tanggal_kegiatan']) {
         $galat[] = 'Tanggal kegiatan tidak valid.';
+    } elseif ($data['tanggal_kegiatan'] > date('Y-m-d')) {
+        $galat[] = 'Tanggal kegiatan tidak boleh melewati hari ini.';
     }
     if ($data['tautan_bukti'] !== ''
         && (!filter_var($data['tautan_bukti'], FILTER_VALIDATE_URL)
