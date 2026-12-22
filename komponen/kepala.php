@@ -53,7 +53,8 @@ $profilMahasiswaTersedia = $labelRole === 'Mahasiswa' && is_file(__DIR__ . '/../
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet"
         integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css">
-    <link rel="stylesheet" href="<?= htmlspecialchars($jalurAkar, ENT_QUOTES, 'UTF-8') ?>/aset/css/gaya.css">
+    <!-- $dasar = '../' diisi oleh halaman di dalam subfolder (mahasiswa/, media/) -->
+    <link rel="stylesheet" href="<?= $dasar ?? '' ?>aset/css/gaya.css">
 </head>
 
 <body>
